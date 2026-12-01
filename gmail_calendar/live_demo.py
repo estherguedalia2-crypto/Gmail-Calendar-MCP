@@ -4,58 +4,15 @@ import argparse
 import json
 import os
 import pwd
-import stat
 import sys
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from .approval import Terminal
-from .files import Audit, PROJECT, read_approved_token
-from .google import GoogleTransport, wire_request
-from .requests import BUILDERS
+from .demo_handoff import DEMO_SCOPES, MAX_ENVELOPE_BYTES, WRITE_ENDPOINTS, checked_action
+from .files import Audit, PROJECT, claim, read_approved_token
+from .google import GoogleTransport
 from .service import Service
-
-# These constants are independent of the request builders.
-WRITE_ENDPOINTS = {
-    "create_draft": ("POST", "https://gmail.googleapis.com/gmail/v1/users/me/drafts?fields=id"),
-    "create_event": ("POST", "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none&fields=id"),
-}
-DEMO_SCOPES = (
-    "https://www.googleapis.com/auth/gmail.compose",
-    "https://www.googleapis.com/auth/calendar.events.owned",
-)
-MAX_ENVELOPE_BYTES = 4096
-
-
-def checked_action(tool, arguments):
-    if tool not in WRITE_ENDPOINTS:
-        raise ValueError("Unsupported demo write")
-    action = wire_request(tool, *BUILDERS[tool](**arguments))
-    if (action["method"], action["url"]) != WRITE_ENDPOINTS[tool]:
-        raise ValueError("Unexpected method or endpoint")
-    return action
-
-
-class StagingService(Service):
-    def _dispatch(self, tool, inputs):
-        if tool not in WRITE_ENDPOINTS:
-            return super()._dispatch(tool, inputs)
-        request_id = str(uuid4())
-        envelope = {"tool": tool, "arguments": inputs, "request_id": request_id}
-        try:
-            checked_action(tool, inputs)
-            handoff = json.dumps(envelope, ensure_ascii=True, separators=(",", ":"))
-            if len(handoff) > MAX_ENVELOPE_BYTES:
-                raise ValueError
-        except (ValueError, TypeError, OverflowError):
-            self._record(tool, "not_requested", "invalid_input")
-            return {"status": "invalid_input"}
-        try:
-            Audit(self.audit.path, request_id).record(tool, "not_requested", "staged")
-        except OSError:
-            return {"status": "audit_unavailable"}
-        return {"status": "operator_review_required", "request_id": request_id, "handoff": handoff}
-
 
 class OperatorTransport:
     def __init__(self, token_path, account, request_id, *, transport=None):
@@ -97,28 +54,9 @@ class OperatorTerminal(Terminal):
         return super().authorize(action)
 
 
-def claim(state, request_id):
-    directory = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        info = os.fstat(directory)
-        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
-            raise PermissionError
-        marker = os.open(
-            "request-" + request_id, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600, dir_fd=directory,
-        )
-        try:
-            os.fsync(marker)
-            os.fsync(directory)
-        finally:
-            os.close(marker)
-    finally:
-        os.close(directory)
-
-
 def run(payload, account, token_path, state, *, desktop_oauth=False):
     try:
-        if len(payload) > MAX_ENVELOPE_BYTES:
+        if len(payload.encode("utf-8") if isinstance(payload, str) else payload) > MAX_ENVELOPE_BYTES:
             raise ValueError
         envelope = json.loads(payload)
         if type(envelope) is not dict or set(envelope) != {"tool", "arguments", "request_id"}:
@@ -127,7 +65,7 @@ def run(payload, account, token_path, state, *, desktop_oauth=False):
         if type(request_id) is not str or str(UUID(request_id)) != request_id:
             raise ValueError
         checked_action(tool, arguments)
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, RecursionError):
         return "invalid_input"
 
     audit = Audit(state / "live-demo-audit.jsonl", request_id)

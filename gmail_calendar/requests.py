@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 ZONE = ZoneInfo("Asia/Jerusalem")
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 CALENDAR = "https://www.googleapis.com/calendar/v3"
+WRITE_LABEL_LIMIT = 300
+WRITE_TEXT_LIMIT = 16_000
 
 
 def string(value, limit, *, empty=False):
@@ -60,11 +62,11 @@ def create_draft(to, subject, body):
         string(to, 254),
     ):
         raise ValueError
-    subject = string(subject, 300)
+    subject = string(subject, WRITE_LABEL_LIMIT)
     if any(ord(char) < 32 or ord(char) == 127 for char in subject):
         raise ValueError
     return "POST", GMAIL + "/drafts?fields=id", {
-        "to": to, "subject": subject, "body": string(body, 16000, empty=True),
+        "to": to, "subject": subject, "body": string(body, WRITE_TEXT_LIMIT, empty=True),
     }
 
 
@@ -98,10 +100,10 @@ def create_event(title, start, end, description):
     if ends.timestamp() <= begins.timestamp():
         raise ValueError
     return "POST", CALENDAR + "/calendars/primary/events?sendUpdates=none&fields=id", {
-        "summary": string(title, 300),
+        "summary": string(title, WRITE_LABEL_LIMIT),
         "start": {"dateTime": begins.isoformat(), "timeZone": ZONE.key},
         "end": {"dateTime": ends.isoformat(), "timeZone": ZONE.key},
-        "description": string(description, 16000, empty=True),
+        "description": string(description, WRITE_TEXT_LIMIT, empty=True),
     }
 
 

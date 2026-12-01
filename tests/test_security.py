@@ -146,6 +146,5 @@ class SecurityTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     read_approved_token(path)
 
-
 if __name__ == "__main__":
     unittest.main()

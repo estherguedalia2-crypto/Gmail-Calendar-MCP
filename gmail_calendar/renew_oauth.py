@@ -1,70 +1,19 @@
 """Operator-only desktop OAuth renewal using the existing Lesson 06 client."""
 
 import argparse
-import base64
-import hashlib
 import json
 import os
 import secrets
 import time
-import webbrowser
 from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
 from .approval import Terminal
 from .desktop_oauth import TOKEN_ENDPOINT, check_grant, refresh, refreshed_transport
 from .files import Audit, check_private, open_private_parent, read_private_json
-from .live_demo import DEMO_SCOPES
-
-AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/auth"
-CALLBACK_PATH = "/oauth/callback"
-
-
-class CallbackHandler(BaseHTTPRequestHandler):
-    def setup(self):
-        self.request.settimeout(max(0.001, min(3, self.server.deadline - time.monotonic())))
-        super().setup()
-
-    def log_message(self, *_args):
-        pass
-
-    def do_GET(self):
-        try:
-            target = urlsplit(self.path)
-            fields = parse_qs(target.query, max_num_fields=16)
-            valid = (
-                self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-                and not target.netloc
-                and target.path == CALLBACK_PATH
-                and time.monotonic() < self.server.deadline
-                and fields.get("state") == [self.server.oauth_state]
-            )
-        except ValueError:
-            valid = False
-        if valid:
-            code = fields.get("code", [])
-            self.server.code = (
-                code[0] if len(code) == 1 and 0 < len(code[0]) <= 4096
-                and code[0].isascii() and code[0].isprintable() and "error" not in fields else None
-            )
-            self.server.finished = True
-        self.send_response(200 if valid else 400)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.end_headers()
-        self.wfile.write(b"Return to the Terminal." if valid else b"Invalid callback.")
-
-
-class CallbackServer(HTTPServer):
-    allow_reuse_address = False
-
-    def handle_error(self, *_args):
-        pass
-
+from .demo_handoff import DEMO_SCOPES
+from .oauth_callback import AUTH_ENDPOINT, CALLBACK_PATH, capture_code
 
 def approved(action, audit):
     tool = action["tool"]
@@ -78,28 +27,6 @@ def approved(action, audit):
         audit.record(tool, "denied", "approval_expired_before_execution")
         return False
     return True
-
-
-def capture_code(client_id, account, scope, verifier, port):
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    with CallbackServer(("127.0.0.1", port), CallbackHandler) as server:
-        server.oauth_state = secrets.token_urlsafe(32)
-        server.finished = False
-        server.code = None
-        server.deadline = time.monotonic() + 300
-        redirect = f"http://127.0.0.1:{server.server_port}{CALLBACK_PATH}"
-        query = urlencode({
-            "client_id": client_id, "redirect_uri": redirect, "response_type": "code",
-            "scope": scope, "state": server.oauth_state, "code_challenge": challenge,
-            "code_challenge_method": "S256", "access_type": "offline",
-            "prompt": "consent", "login_hint": account,
-        })
-        if not webbrowser.open(AUTH_ENDPOINT + "?" + query):
-            return None, redirect
-        while not server.finished and (remaining := server.deadline - time.monotonic()) > 0:
-            server.timeout = remaining
-            server.handle_request()
-        return server.code, redirect
 
 
 def save_grant(path, grant):

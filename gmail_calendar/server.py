@@ -130,7 +130,7 @@ def main():
 
         service = Broker(Audit(PROJECT / "broker-audit.jsonl"))
     elif args.stage_demo_writes:
-        from .live_demo import StagingService
+        from .demo_handoff import StagingService
 
         service = StagingService(None, Terminal(), Audit(PROJECT / "audit.jsonl"))
     else:

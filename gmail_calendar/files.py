@@ -61,6 +61,25 @@ def read_approved_token(path, *, scopes=SCOPES):
     return data["access_token"]
 
 
+def claim(state, request_id):
+    directory = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+            raise PermissionError
+        marker = os.open(
+            "request-" + request_id, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600, dir_fd=directory,
+        )
+        try:
+            os.fsync(marker)
+            os.fsync(directory)
+        finally:
+            os.close(marker)
+    finally:
+        os.close(directory)
+
+
 class Audit:
     def __init__(self, path, request_id=None):
         self.path = path
