@@ -61,3 +61,5 @@ htmlcov/
 # Keep screenshots local until they have been reviewed for submission.
 /evidence/screenshots/*
 !/evidence/screenshots/README.md
+!/evidence/screenshots/gmail-draft-submission.png
+!/evidence/screenshots/calendar-event-submission.png

@@ -229,12 +229,14 @@ name = "gmail-calendar"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "mcp" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi", specifier = "==2026.11.20" },
     { name = "mcp", specifier = "==1.30.0" },
     { name = "pydantic", specifier = "==2.14.4" },
 ]

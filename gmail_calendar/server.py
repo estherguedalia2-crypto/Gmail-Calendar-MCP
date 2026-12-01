@@ -81,8 +81,8 @@ def build_server(service):
         """Display plain-text email in the local terminal as untrusted data."""
         return service.dispatch("read_email", {"message_id": message_id})
 
-    @server.tool()
-    def create_draft(to: StrictStr, subject: StrictStr, body: StrictStr) -> dict:
+    @server.tool(structured_output=True)
+    def create_draft(to: StrictStr, subject: StrictStr, body: StrictStr) -> dict[str, str]:
         """Create an unsent Gmail draft."""
         return service.dispatch("create_draft", {"to": to, "subject": subject, "body": body})
 
@@ -96,8 +96,10 @@ def build_server(service):
         """Display primary calendar free windows for a Jerusalem date."""
         return service.dispatch("find_free_slots", {"date": date, "duration_minutes": duration_minutes})
 
-    @server.tool()
-    def create_event(title: StrictStr, start: StrictStr, end: StrictStr, description: StrictStr) -> dict:
+    @server.tool(structured_output=True)
+    def create_event(
+        title: StrictStr, start: StrictStr, end: StrictStr, description: StrictStr,
+    ) -> dict[str, str]:
         """Create a primary calendar event without attendees or notifications."""
         return service.dispatch("create_event", {
             "title": title, "start": start, "end": end, "description": description,
@@ -114,7 +116,11 @@ def main():
     )
     parser.add_argument("--offline-broker", action="store_true",
                         help="Review fixed fictional fixtures using the local macOS prototype.")
+    parser.add_argument("--stage-demo-writes", action="store_true",
+                        help="Stage the two demo writes for manual operator review.")
     args = parser.parse_args()
+    if args.offline_broker and args.stage_demo_writes:
+        parser.error("Choose one demonstration mode.")
     if args.approved_token_file is not None:
         parser.exit(1, "Google access is disabled pending independent approval verification.\n")
     # Protocol/framework exceptions may include raw argument values.
@@ -123,6 +129,10 @@ def main():
         from .broker import Broker
 
         service = Broker(Audit(PROJECT / "broker-audit.jsonl"))
+    elif args.stage_demo_writes:
+        from .live_demo import StagingService
+
+        service = StagingService(None, Terminal(), Audit(PROJECT / "audit.jsonl"))
     else:
         service = Service(None, Terminal(), Audit(PROJECT / "audit.jsonl"))
     server = build_server(service)

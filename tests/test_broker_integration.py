@@ -41,7 +41,7 @@ class BrokerTests(unittest.TestCase):
                              {"status": "invalid_input"})
             run.assert_not_called()
 
-    def test_both_entry_points_expose_six_tools_and_disable_credentials(self):
+    def test_entry_points_expose_six_tools_and_disable_credentials(self):
         base = [sys.executable, "-m", "gmail_calendar.server"]
         queries = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -51,7 +51,7 @@ class BrokerTests(unittest.TestCase):
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
         ]
-        for flags in ([], ["--offline-broker"]):
+        for flags in ([], ["--offline-broker"], ["--stage-demo-writes"]):
             with self.subTest(flags=flags):
                 with subprocess.Popen(base + flags, cwd=PROJECT, text=True,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,

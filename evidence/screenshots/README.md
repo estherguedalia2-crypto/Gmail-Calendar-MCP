@@ -12,3 +12,7 @@ Place the following captures here if available. Use cropped screenshots from the
 Use the test summary in the project README as automated evidence. If an existing test-run screenshot is already available, you can add it as `05-offline-test-results.png`. A missing screenshot can be left out. Keep the operator-reported outcome in the README.
 
 Screenshot files are kept local by default. Review any image before including it in an approved submission.
+
+## Required live submission evidence
+
+The reviewed files are `gmail-draft-submission.png` and `calendar-event-submission.png`. Both source captures stay local. The Calendar day view shows the full event title and 10:00 start in GMT+2. The [live results](../../README.md#live-results-and-submission-evidence) record both operator-reported outcomes and the full scheduled interval.

@@ -1,10 +1,13 @@
 import base64
 import json
+import ssl
 from email.message import EmailMessage
 from urllib.parse import urlencode
 from urllib.request import (
-    HTTPRedirectHandler, ProxyHandler, Request, build_opener,
+    HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener,
 )
+
+import certifi
 
 SCOPES = (
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -54,6 +57,11 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def google_https_opener():
+    context = ssl.create_default_context(cafile=certifi.where())
+    return build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=context))
+
+
 class GoogleTransport:
     """Bearer-only HTTPS adapter. OAuth provisioning and refresh are separate actions."""
 
@@ -61,7 +69,7 @@ class GoogleTransport:
         if not access_token or any(not (33 <= ord(c) <= 126) for c in access_token):
             raise ValueError("Invalid access token")
         self._token = access_token
-        self._opener = build_opener(ProxyHandler({}), NoRedirect())
+        self._opener = google_https_opener()
 
     def execute(self, action):
         body = action["body"]

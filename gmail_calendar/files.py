@@ -1,7 +1,7 @@
 import json
 import os
 import stat
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,7 +17,8 @@ def check_private(fd):
         raise PermissionError("Expected a private regular file with mode 0600")
 
 
-def read_approved_token(path):
+@contextmanager
+def open_private_parent(path):
     path = Path(path)
     if not path.is_absolute() or ".." in path.parts:
         raise PermissionError("Use an absolute credential path without symlinks")
@@ -33,32 +34,45 @@ def read_approved_token(path):
         info = os.fstat(parent)
         if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
             raise PermissionError("Expected an owner-only credential directory with mode 0700")
+        yield parent
+
+
+def read_private_json(path):
+    path = Path(path)
+    with open_private_parent(path) as parent:
         fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-        stream = resources.enter_context(os.fdopen(fd, "rb"))
-        check_private(stream.fileno())
-        payload = stream.read(16385)
+        with os.fdopen(fd, "rb") as stream:
+            check_private(stream.fileno())
+            payload = stream.read(16385)
         if len(payload) > 16384:
             raise ValueError("Credential file exceeds size limit")
-        data = json.loads(payload)
-        if (type(data) is not dict or set(data) != {"access_token", "scopes"}
-                or type(data["scopes"]) is not list
-                or sorted(data["scopes"], key=str) != sorted(SCOPES)
-                or type(data["access_token"]) is not str
-                or not data["access_token"]
-                or any(not 33 <= ord(char) <= 126 for char in data["access_token"])):
-            raise ValueError("Unexpected credential fields or scopes")
-        return data["access_token"]
+        return json.loads(payload)
+
+
+def read_approved_token(path, *, scopes=SCOPES):
+    data = read_private_json(path)
+    if (type(data) is not dict or set(data) != {"access_token", "scopes"}
+            or type(data["scopes"]) is not list
+            or sorted(data["scopes"], key=str) != sorted(scopes)
+            or type(data["access_token"]) is not str
+            or not data["access_token"]
+            or any(not 33 <= ord(char) <= 126 for char in data["access_token"])):
+        raise ValueError("Unexpected credential fields or scopes")
+    return data["access_token"]
 
 
 class Audit:
-    def __init__(self, path):
+    def __init__(self, path, request_id=None):
         self.path = path
+        self.request_id = request_id
 
     def record(self, tool, approval, outcome):
         entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "tool": tool, "approval": approval, "result": outcome,
         }
+        if self.request_id is not None:
+            entry["request_id"] = self.request_id
         line = (json.dumps(entry, ensure_ascii=True) + "\n").encode("ascii")
         fd = os.open(
             self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
@@ -69,5 +83,11 @@ class Audit:
             if os.write(fd, line) != len(line):
                 raise OSError("Short audit write")
             os.fsync(fd)
+            if self.request_id is not None:
+                parent = os.open(Path(self.path).parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(parent)
+                finally:
+                    os.close(parent)
         finally:
             os.close(fd)

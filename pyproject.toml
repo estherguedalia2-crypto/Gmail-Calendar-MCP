@@ -2,7 +2,7 @@
 name = "gmail-calendar"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["mcp==1.30.0", "pydantic==2.14.4"]
+dependencies = ["certifi==2026.11.20", "mcp==1.30.0", "pydantic==2.14.4"]
 
 [project.scripts]
 gmail-calendar = "gmail_calendar.server:main"

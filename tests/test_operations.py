@@ -2,15 +2,26 @@ import base64
 from email import message_from_bytes
 from email.policy import default
 import json
+import ssl
 import unittest
 from unittest.mock import MagicMock
+from urllib.request import HTTPSHandler, ProxyHandler
 
-from gmail_calendar.google import GoogleTransport, wire_request
+from gmail_calendar.google import GoogleTransport, NoRedirect, wire_request
 from gmail_calendar.requests import BUILDERS
 from gmail_calendar.results import free_slots, private_result
 
 
 class OperationTests(unittest.TestCase):
+    def test_google_https_opener_loads_trusted_cas_and_checks_hostname(self):
+        opener = GoogleTransport("synthetic-token")._opener
+        handler = next(item for item in opener.handlers if isinstance(item, HTTPSHandler))
+        self.assertGreater(handler._context.cert_store_stats()["x509_ca"], 0)
+        self.assertEqual(handler._context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(handler._context.check_hostname)
+        self.assertTrue(any(isinstance(item, NoRedirect) for item in opener.handlers))
+        self.assertFalse(any(isinstance(item, ProxyHandler) for item in opener.handlers))
+
     def test_private_result_projects_allowlisted_fields_and_limits(self):
         marker = "FICTIONAL_PRIVATE_MARKER"
         encoded = base64.urlsafe_b64encode(marker.encode()).decode()
